@@ -15,10 +15,12 @@ I made it because I was tired of missing messages while Trade chat flew past, an
 ## Why you'll like it
 
 * **No more lost whispers:** Everyone you talk to gets their own thread on the left with unread indicators and saved history (up to 200 messages per person across logins). Battle.net whispers go in the exact same window.
+* **See who's online:** A coloured dot shows if someone is online, away, busy or offline, and their zone appears under their name when the game shares it.
 * **Raise a murloc just by chatting:** Pick a name and colour for your egg. Every whisper you send and receive helps it grow through six stages. Pet it, feed it, and watch it curl up for a nap if things go quiet for ten minutes.
 * **Shells, hats & holiday outfits:** Chatting earns you shells to spend in the shop on hats and tidepool decorations. When holidays like Winter Veil or Hallow's End arrive, your murloc dresses up automatically.
 * **Murloc playdates:** Whisper someone else who uses Mrglgram and their murloc will hop over to visit yours, wearing whatever hat and colours they picked.
 * **Stickers & shortcuts:** Typing `hug`, `lol`, `love`, `gz`, or `gn` drops a murloc sticker straight into the chat. Your top three most-whispered friends get a heart badge, and right-clicking any name lets you invite, add friend, ignore, or report them.
+* **Reactions:** Click the smiley next to a whisper to react with a heart or a little murloc face. Your friend will see it on their message if they use Mrglgram too.
 * **Six themes + dark mode:** Switch between six colour palettes (every single one has a dark mode), pick custom whisper sounds, and move or resize the window however you like.
 
 ## How murloc visits work
