@@ -12,6 +12,8 @@ Core.lua
 Murloc.lua
 Shop.lua
 Visit.lua
+Status.lua
+React.lua
 Holidays.lua
 Stickers.lua
 Minimap.lua

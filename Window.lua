@@ -202,6 +202,31 @@ ns.NameColor = NameColor
 -- List of people
 ---------------------------------------------------------------------------
 
+-- The dot that shows if someone is online. Nil means we can't tell, so there's no dot.
+local DOTS = {
+    online = { 0.20, 0.72, 0.36 }, away = { 0.96, 0.70, 0.16 },
+    busy = { 0.90, 0.30, 0.34 }, offline = { 0.62, 0.60, 0.66 },
+}
+
+local function CreateDot(parent, size)
+    local dot = {}
+    for i, part in ipairs({ { "ring", size }, { "fill", size - 4 } }) do
+        local circle = parent:CreateTexture(nil, "OVERLAY", nil, 2 + i)
+        circle:SetTexture(MEDIA .. "circle.tga")
+        circle:SetSize(part[2], part[2])
+        dot[part[1]] = circle
+    end
+    dot.fill:SetPoint("CENTER", dot.ring)
+    Paint(dot.ring, "white")
+    return dot
+end
+
+local function DrawDot(dot, state)
+    dot.ring:SetShown(state ~= nil)
+    dot.fill:SetShown(state ~= nil)
+    if state then Paint(dot.fill, DOTS[state]) end
+end
+
 local function CreateRow(parent)
     local row = CreateFrame("Button", nil, parent)
     row:SetSize(LIST_WIDTH - 12, 46)
@@ -241,18 +266,29 @@ local function CreateRow(parent)
     row.heart:SetSize(17, 17)
     row.heart:SetPoint("BOTTOMRIGHT", row.avatar, "BOTTOMRIGHT", 5, -4)
 
+    row.online = CreateDot(row, 13)
+    row.online.ring:SetPoint("TOPRIGHT", row.avatar, "TOPRIGHT", 3, 2)
+
     row:SetScript("OnEnter", function(self)
-        if not self.heart:IsShown() then return end
+        if self.key == ns.LIVE then return end
         local chat = ns.Chat(self.key)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(chat.name .. " is one of your besties")
-        GameTooltip:AddLine("You've sent them " .. chat.sent .. " whispers. The three people you whisper most get a heart.", 1, 1, 1, true)
+        GameTooltip:SetText(chat.name)
+        GameTooltip:AddLine(ns.StatusText(self.key), 1, 1, 1, true)
+        if self.heart:IsShown() then
+            GameTooltip:AddLine("One of your besties. You've sent them " .. chat.sent .. " whispers, and the three people you whisper most get a heart.", 1, 1, 1, true)
+        end
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", function(self, mouse)
-        if mouse == "RightButton" then ns.PersonMenu(self.key) else ns.Select(self.key) end
+        if mouse == "RightButton" then
+            ns.PersonMenu(self.key)
+        else
+            ns.Select(self.key)
+            ns.LookUp(self.key)
+        end
     end)
     return row
 end
@@ -282,10 +318,13 @@ local function DrawList()
             row.initial:SetText(Initial(chat.name))
         end
         row.heart:SetShown(besties[key] == true)
+        DrawDot(row.online, (ns.Status(key)))
         row.name:SetText(Title(chat))
         Paint(row.name, NameColor(chat))
         if key == ns.LIVE then
             row.preview:SetText("Saved when you leave")
+        elseif chat.reacted then
+            row.preview:SetText("Reacted to your whisper")
         else
             local last = chat.messages[#chat.messages]
             row.preview:SetText(last and ((last.kind == "out" and "You: " or "") .. last.text) or "No messages yet")
@@ -408,6 +447,7 @@ local function DrawMessages(keepPlace)
             Paint(bubble.fill, "white")
         end
         bubble:Show()
+        ns.DrawReaction(bubble, ns.selected, message)
         -- The same sticker isn't shown twice in a row for one person.
         local sticker = ns.StickerFor(message)
         local this = sticker and message.kind .. sticker
@@ -446,6 +486,13 @@ local function DrawHeader()
     ui.who:SetShown(canType)
     if canType then ui.who:SetWidth(math.min(ui.name:GetStringWidth(), ui.name:GetWidth()) + 4) end
     ui.delete:SetShown(canType)
+    local state = canType and ns.Status(ns.selected) or nil
+    DrawDot(ui.online, state)
+    ui.status:SetShown(canType)
+    if canType then
+        ui.status.text:SetText(ns.StatusText(ns.selected))
+        ui.status.text:SetPoint("LEFT", state and 17 or 2, 0)
+    end
     ui.input:SetShown(canType)
     ui.send:SetShown(canType)
     ui.notice:SetShown(locked and chat ~= nil)
@@ -468,6 +515,13 @@ end
 local function DrawPage()
     if ui.page == "settings" then ns.DrawSettings() end
     if ui.page == "shop" then ns.DrawShop() end
+end
+
+-- Called when someone comes online, leaves or changes zone.
+function ns.DrawStatus()
+    if not ui.frame or not ui.frame:IsShown() or ui.page then return end
+    DrawHeader()
+    DrawList()
 end
 
 function ns.IsReading(key)
@@ -615,6 +669,7 @@ local function SendInput()
     local text = ui.input:GetText()
     if text:match("^%s*$") then ui.input:ClearFocus() return end
     if ns.selected and ns.Send(ns.selected, text) then
+        ns.LookUp(ns.selected)
         ui.input:SetText("")
         drafts[ns.selected] = nil
         ui.input:ClearFocus() -- so your movement keys work again straight away
@@ -656,7 +711,10 @@ local function BuildBubble()
         hop:SetOrder(i)
     end
 
-    bubble:SetScript("OnClick", ns.Toggle)
+    bubble:SetScript("OnClick", function()
+        ns.Toggle()
+        if ui.frame:IsShown() then ns.LookUp(ns.selected) end
+    end)
     bubble:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Mrglgram")
@@ -747,6 +805,7 @@ function ns.BuildWindow()
         ui.new:ClearFocus()
         if chat then
             ns.Select(key)
+            ns.LookUp(key)
             ui.input:SetFocus()
         end
     end)
@@ -787,6 +846,24 @@ function ns.BuildWindow()
         Paint(ui.name, "ink")
         GameTooltip:Hide()
     end)
+    ui.status = CreateFrame("Button", nil, right) -- under the name: online or offline, and their zone
+    ui.status:SetPoint("TOPLEFT", 0, -28)
+    ui.status:SetPoint("TOPRIGHT", -110, -28)
+    ui.status:SetHeight(18)
+    ui.status.text = Text(ui.status, 12, "faint")
+    ui.status.text:SetPoint("LEFT", 2, 0)
+    ui.status.text:SetPoint("RIGHT")
+    ui.status.text:SetWordWrap(false)
+    ui.online = CreateDot(ui.status, 13)
+    ui.online.ring:SetPoint("LEFT", 1, 0)
+    ui.status:SetScript("OnClick", function() ns.LookUp(ns.selected) end)
+    ui.status:SetScript("OnEnter", function(self)
+        if not ns.CanLookUp(ns.selected) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+        GameTooltip:SetText("Click to check their zone")
+        GameTooltip:Show()
+    end)
+    ui.status:SetScript("OnLeave", function() GameTooltip:Hide() end)
     ui.heart = right:CreateTexture(nil, "ARTWORK")
     ui.heart:SetTexture(MEDIA .. "heart.tga")
     ui.heart:SetSize(20, 20)
@@ -824,7 +901,7 @@ function ns.BuildWindow()
     ui.notice:SetText("Addons can't send whispers in here. You can still reply with /r in the normal chat box.")
 
     ui.messages = ScrollArea(right)
-    ui.messages:SetPoint("TOPLEFT", 0, -34)
+    ui.messages:SetPoint("TOPLEFT", 0, -50)
     ui.messages:SetPoint("BOTTOMRIGHT", 0, 72)
     ui.bubbles = {}
     ui.live = CreateFrame("Frame", nil, right)

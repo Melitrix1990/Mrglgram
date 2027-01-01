@@ -47,7 +47,9 @@ local function Build()
     ns.Paint(button.dot, "badge")
 
     button:SetScript("OnClick", function(_, mouse)
-        if mouse == "RightButton" then ns.OpenSettings() else ns.Toggle() end
+        if mouse == "RightButton" then ns.OpenSettings() return end
+        ns.Toggle()
+        if MrglgramFrame:IsShown() then ns.LookUp(ns.selected) end
     end)
     button:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", FollowMouse) end)
     button:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)

@@ -162,6 +162,7 @@ function ns.AddMessage(key, kind, text, when)
     local chat = ns.chats[key]
     if not chat then return end
     chat.last = when or time()
+    chat.reacted = nil
     table.insert(chat.messages, { kind = kind, text = text, time = chat.last })
     while #chat.messages > MAX_MESSAGES do table.remove(chat.messages, 1) end
     if kind == "out" and not chat.demo then chat.sent = (chat.sent or 0) + 1 end
@@ -199,7 +200,7 @@ end
 
 function ns.MarkRead(key)
     local chat = ns.Chat(key)
-    if chat then chat.unread = 0 end
+    if chat then chat.unread, chat.reacted = 0, nil end
 end
 
 function ns.TotalUnread()
@@ -241,6 +242,7 @@ function ns.Send(key, text)
     if chat.demo then -- the pretend friend from "/mrgl test": nothing is really sent
         ns.AddMessage(key, "out", text)
         C_Timer.After(1, function() ns.AddMessage(key, "in", "mrgl mrgl!") end)
+        C_Timer.After(2, function() ns.DemoReact(key) end)
         return true
     end
     if ns.IsLocked() then return false end
@@ -390,6 +392,8 @@ function events.CHAT_MSG_WHISPER(text, sender, ...)
     local line = select(9, ...)
     if not IsSecret(line) then ns.lastLine[key] = line end
     ns.lastFrom = key
+    ns.Heard(key, true)
+    ns.HeardAway(key, nil)
     ns.AddMessage(key, "in", text)
 end
 
@@ -416,6 +420,7 @@ function events.CHAT_MSG_WHISPER_INFORM(text, target, ...)
 
     local chat = ns.GetChat(target)
     LearnClass(chat, (select(10, ...)))
+    ns.Heard(key, true)
     ns.AddMessage(key, "out", text)
     ns.SayHello(key, target)
 end
@@ -457,15 +462,17 @@ function events.CHAT_MSG_BN_WHISPER_PLAYER_OFFLINE(text, _, ...)
     ns.AddMessage(key, "note", chat.name .. " is offline.")
 end
 
-local function AutoReply(label)
+local function AutoReply(label, state)
     return function(text, sender)
         if IsSecret(text, sender) then return end
         local key = ns.KeyFor(sender)
-        if key and ns.chats[key] then ns.AddMessage(key, "note", label .. text) end
+        if not key or not ns.chats[key] then return end
+        ns.HeardAway(key, state)
+        ns.AddMessage(key, "note", label .. text)
     end
 end
-events.CHAT_MSG_AFK = AutoReply("Away: ")
-events.CHAT_MSG_DND = AutoReply("Busy: ")
+events.CHAT_MSG_AFK = AutoReply("Away: ", "away")
+events.CHAT_MSG_DND = AutoReply("Busy: ", "busy")
 
 -- Turns the game's "No player named '%s'..." text into a search pattern.
 local notFound
@@ -477,6 +484,7 @@ function events.CHAT_MSG_SYSTEM(text)
     end
     local key = notFound and ns.KeyFor(text:match(notFound))
     if key and TakeWaiting(key) then
+        ns.Heard(key, false)
         ns.AddMessage(key, "note", ns.chats[key].name .. " isn't online, or the name is spelled differently.")
     end
 end
