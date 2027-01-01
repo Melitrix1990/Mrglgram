@@ -10,7 +10,7 @@ Mrglgram pulls your whispers out of the default WoW: Forever chat frame and puts
 
 I made it because I was tired of missing messages while Trade chat flew past, and I wanted something warmer and more fun than standard whisper addons.
 
-![A Mrglgram chat, with a friend's murloc visiting](.previews/murloc-visit.png)
+![A Mrglgram chat with reactions and online status](.previews/reactions.png)
 
 ## Why you'll like it
 
@@ -28,6 +28,8 @@ I made it because I was tired of missing messages while Trade chat flew past, an
 1. Make sure both of you have Mrglgram installed and "Show my murloc to other Mrglgram users, and show me theirs" enabled in Settings (it's on by default).
 2. Send a normal character whisper while you're both online and outside a dungeon or raid. Either person can message first.
 3. A little banner pops up in chat saying their murloc came to visit, and you'll see it standing right next to yours. Hover over either murloc to check its name and growth stage.
+
+![A Mrglgram chat, with a friend's murloc visiting](.previews/murloc-visit.png)
 
 (Visits work over character whispers, not Battle.net. If someone doesn't have Mrglgram, they just get your whisper as normal.)
 
