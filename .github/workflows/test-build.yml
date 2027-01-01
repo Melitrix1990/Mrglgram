@@ -40,7 +40,9 @@ jobs:
           echo "All $(wc -l < wanted.txt) addon files are in the zip"
 
       - name: Keep the zip for a look
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-build
           path: .release/*.zip
+          include-hidden-files: true # the folder name starts with a dot
+          if-no-files-found: error
