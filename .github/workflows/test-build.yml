@@ -1,0 +1,46 @@
+# Builds the zip so it can be checked, without publishing anything.
+# Runs whenever files are uploaded to main, or by hand from the Actions tab on GitHub.
+name: Test build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the addon files
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Build without publishing
+        uses: BigWigsMods/packager@v2
+        with:
+          args: -d
+          pandoc: false
+
+      - name: Check the zip
+        run: |
+          zip=$(ls .release/*.zip)
+          echo "Built $zip"
+          unzip -Z1 "$zip" | grep -v '/$' | sort > built.txt
+          if grep -v '^Mrglgram/' built.txt; then echo "Files outside the addon folder"; exit 1; fi
+          if grep -E '/\.|README' built.txt; then echo "Development files in the zip"; exit 1; fi
+          git ls-files | grep -E '\.(toc|lua|png|tga|mp3)$' | grep -v '^\.' | sed 's|^|Mrglgram/|' | sort > wanted.txt
+          if comm -23 wanted.txt built.txt | grep .; then echo "Files missing from the zip"; exit 1; fi
+          if unzip -p "$zip" Mrglgram/Mrglgram.toc | grep '@project-version@'; then echo "Version not filled in"; exit 1; fi
+          unzip -p "$zip" Mrglgram/Mrglgram.toc | grep -E 'Version|Interface:'
+          echo "All $(wc -l < wanted.txt) addon files are in the zip"
+
+      - name: Keep the zip for a look
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-build
+          path: .release/*.zip

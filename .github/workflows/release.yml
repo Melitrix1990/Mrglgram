@@ -1,0 +1,26 @@
+# Builds Mrglgram and publishes it as a GitHub release when a version tag such as v1.0.0 is pushed.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+
+permissions:
+  contents: write # lets this publish the release, and nothing else
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the addon files
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the packager needs the whole history, including tags
+
+      - name: Build and publish
+        uses: BigWigsMods/packager@v2
+        with:
+          pandoc: false
+        env:
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }} # made by GitHub for each run, so there is nothing to set up

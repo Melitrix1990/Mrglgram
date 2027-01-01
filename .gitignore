@@ -1,0 +1,11 @@
+.release/
+*.zip
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+.env*
+WTF/
+SavedVariables/

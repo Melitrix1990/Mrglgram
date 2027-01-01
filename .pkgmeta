@@ -1,0 +1,16 @@
+# Tells the packager how to build the Mrglgram zip.
+
+# The addon folder's name inside the zip. It has to match Mrglgram.toc.
+package-as: Mrglgram
+
+# The notes shown on each GitHub release.
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+# Mrglgram doesn't use any outside libraries, so there is no "externals" list.
+
+# Files that are only for the GitHub page, so players don't download them.
+# Anything starting with a dot is left out automatically.
+ignore:
+  - README.md

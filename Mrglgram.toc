@@ -1,0 +1,22 @@
+## Interface: 16001, 16002
+## Title: Mrglgram
+## Notes: Keeps your whispers in their own murloc themed chat window. Type /mrgl to open it.
+## Version: @project-version@
+## Category: Chat
+## IconTexture: Interface\AddOns\Mrglgram\Media\Brand\app.png
+## SavedVariables: MrglgramDB
+## SavedVariablesPerCharacter: MrglgramCharDB
+
+Themes.lua
+Core.lua
+Murloc.lua
+Shop.lua
+Visit.lua
+Holidays.lua
+Stickers.lua
+Minimap.lua
+Window.lua
+People.lua
+Search.lua
+Menus.lua
+Settings.lua
