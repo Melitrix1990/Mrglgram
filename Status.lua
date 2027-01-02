@@ -6,6 +6,8 @@
 local _, ns = ...
 
 local GATHER_EVERY = 5   -- seconds between looks at your friends, guild and group
+local LISTS_EVERY = 30   -- and at whole friends and guild lists, which can be long
+local LISTS_SOONER = 10  -- or this soon, if the game says something in them changed
 local GUILD_EVERY = 30   -- seconds between asking for a new guild list
 local ASK_OPEN = 15      -- seconds between checks on the person whose chat is open
 local ASK_OTHERS = 60    -- and on everyone else in the list
@@ -44,6 +46,12 @@ local function Yes(value)
     return not IsSecret(value) and value and true or false
 end
 
+-- "Night Elf Mage", or as much of it as we know
+local function Describe(race, class)
+    race, class = Word(race), Word(class)
+    return race and class and race .. " " .. class or class or race
+end
+
 local function Fresh(item, seconds)
     return item and GetTime() - item.at <= seconds
 end
@@ -52,9 +60,28 @@ end
 -- Group, friends and guild
 ---------------------------------------------------------------------------
 
+-- Only people you have a chat with are kept. Lists can hold hundreds of others.
+local lists = {} -- what was last found in the long lists: { { key, state, zone, who }, ... }
+local listsAt, listsFor, listsChanged
+
+-- Names are tidied up once each, as that makes new text every time.
+local keys, keyCount = {}, 0
+local function KeyFor(name)
+    if IsSecret(name) or type(name) ~= "string" then return nil end
+    if keys[name] == nil then
+        if keyCount >= 2000 then keys, keyCount = {}, 0 end
+        keys[name], keyCount = ns.KeyFor(name) or false, keyCount + 1
+    end
+    return keys[name] or nil
+end
+
+local function Keep(key, state, zone, who)
+    if key and ns.chats[key] then lists[#lists + 1] = { key = key, state = state, zone = zone, who = who } end
+end
+
 -- Someone can be in more than one list, so "online" wins and a missing zone is filled in.
 local function Put(key, state, zone)
-    if not key then return end
+    if not key or not ns.chats[key] then return end
     local old = index[key]
     if not old or old.state == "offline" and state ~= "offline" then
         index[key] = { state = state, zone = zone }
@@ -78,7 +105,7 @@ local function GatherGroup()
             if Word(first) and not IsSecret(surname, online) and online ~= nil then
                 local map = Ask(C_Map and C_Map.GetBestMapForUnit, unit)
                 local info = not IsSecret(map) and map and Ask(C_Map.GetMapInfo, map)
-                Put(ns.KeyFor(Word(surname) and first .. " " .. surname or first), State(online),
+                Put(KeyFor(Word(surname) and first .. " " .. surname or first), State(online),
                     online and info and Word(info.name) or nil)
             end
         end
@@ -91,7 +118,7 @@ local function GatherFriends()
         local info = Ask(C_FriendList.GetFriendInfoByIndex, i)
         if info and not IsSecret(info.connected) then
             local state = State(info.connected, Yes(info.afk), Yes(info.dnd))
-            Put(ns.KeyFor(info.name), state, state ~= "offline" and Word(info.area) or nil)
+            Keep(KeyFor(info.name), state, state ~= "offline" and Word(info.area) or nil)
         end
     end
 end
@@ -107,8 +134,10 @@ local function GatherBattleNet()
             local character = state ~= "offline" and Word(game.characterName)
             local zone = character and Word(game.areaName) or nil
             local tag = Word(info.battleTag)
-            if tag then Put("bn:" .. tag:lower(), state, zone) end
-            if character then Put(ns.KeyFor(character), state, zone) end
+            if tag then
+                Keep("bn:" .. tag:lower(), state, zone, character and Describe(game.raceName, game.className) or nil)
+            end
+            if character then Keep(KeyFor(character), state, zone) end
         end
     end
 end
@@ -124,18 +153,28 @@ local function GatherGuild()
         local name, _, _, _, _, zone, _, _, online, status = Ask(GetGuildRosterInfo, i)
         if not IsSecret(name, online, status) and name then
             local state = State(online, status == 1, status == 2)
-            Put(ns.KeyFor(name), state, state ~= "offline" and Word(zone) or nil)
+            Keep(KeyFor(name), state, state ~= "offline" and Word(zone) or nil)
         end
     end
 end
 
 local function Gather()
     gatheredAt = GetTime()
+    local chats = 0
+    for _ in pairs(ns.chats) do chats = chats + 1 end
+    local age = listsAt and GetTime() - listsAt or LISTS_EVERY
+    if age >= (listsChanged and LISTS_SOONER or LISTS_EVERY) or chats ~= listsFor then
+        listsAt, listsFor, listsChanged, lists = GetTime(), chats, false, {}
+        GatherFriends()
+        GatherBattleNet()
+        GatherGuild()
+    end
     index = {}
     GatherGroup()
-    GatherFriends()
-    GatherBattleNet()
-    GatherGuild()
+    for _, found in ipairs(lists) do
+        Put(found.key, found.state, found.zone)
+        if found.who and index[found.key] then index[found.key].who = found.who end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -179,9 +218,9 @@ local function Answer(guid, status)
     local key = askedFor[guid]
     if not key then return end
     local kinds = Enum and Enum.ChatWhisperTargetStatus or {}
-    if status == (kinds.Offline or 2) then
-        ns.Heard(key, false)
-    elseif status == (kinds.CanWhisper or 0) or status == (kinds.CanWhisperGuild or 1) then
+    -- The game also says "offline" about some people who are online, so that answer isn't used.
+    -- If a whisper can't reach them, its "No player named" message tells us for certain.
+    if status == (kinds.CanWhisper or 0) or status == (kinds.CanWhisperGuild or 1) then
         ns.Heard(key, true)
     end
 end
@@ -250,6 +289,8 @@ local function ReadSearch()
         local info = Ask(C_FriendList.GetWhoInfo, i)
         if info and ns.KeyFor(info.fullName) == this.key then
             ns.Heard(this.key, true)
+            local chat = ns.chats[this.key]
+            if chat then chat.who = Describe(info.raceStr, info.classStr) or chat.who end
             local zone = Word(info.area)
             zones[this.key] = zone and { zone = zone, at = GetTime() } or nil
         end
@@ -293,6 +334,28 @@ function ns.StatusText(key)
     return zone and LABELS[state] .. ", in " .. zone or LABELS[state]
 end
 
+-- Their race and class, if the game has told us. A spec can only be seen by inspecting
+-- someone nearby, so it isn't included.
+function ns.WhoTheyAre(key)
+    local chat = ns.chats[key]
+    if not chat then return nil end
+    if chat.demo then return "Murloc Mage" end
+    if chat.friend then return index[key] and index[key].who or nil end -- the character they're on now
+    if not chat.who and chat.guid then
+        local class, _, race = Ask(GetPlayerInfoByGUID, chat.guid)
+        if Word(race) then chat.who = Describe(race, class) end
+    end
+    return chat.who
+end
+
+-- The line under their name: "Night Elf Mage, online in Westfall"
+function ns.AboutText(key)
+    local who, status = ns.WhoTheyAre(key), ns.StatusText(key)
+    if not who then return status end
+    if status == "" then return who end
+    return who .. ", " .. status:sub(1, 1):lower() .. status:sub(2):gsub("^(%a+), in ", "%1 in ")
+end
+
 -- True if clicking could find out more than we know.
 function ns.CanLookUp(key)
     local chat = key and ns.chats[key]
@@ -304,7 +367,7 @@ end
 local function DrawIfChanged()
     local parts = {}
     for _, key in ipairs(ns.SortedChats()) do
-        if key ~= ns.LIVE then parts[#parts + 1] = key .. "=" .. ns.StatusText(key) end
+        if key ~= ns.LIVE then parts[#parts + 1] = key .. "=" .. ns.AboutText(key) end
     end
     local now = table.concat(parts, "\n")
     if now ~= drawn then
@@ -316,7 +379,7 @@ end
 local function Check()
     if not ns.chats or not MrglgramFrame or not MrglgramFrame:IsShown() then return end
     if ns.IsLocked() then
-        index, gatheredAt = {}, nil -- the game hides most of this in dungeons
+        index, gatheredAt, listsAt = {}, nil, nil -- the game hides most of this in dungeons
     else
         if not gatheredAt or GetTime() - gatheredAt >= GATHER_EVERY then Gather() end
         AskNext()
@@ -328,8 +391,18 @@ C_Timer.NewTicker(1, Check)
 local frame = CreateFrame("Frame")
 frame:SetScript("OnEvent", function(_, event, ...)
     if not ns.chats then return end
-    if event == "WHO_LIST_UPDATE" then ReadSearch() else Answer(...) end
+    if event == "WHO_LIST_UPDATE" then
+        ReadSearch()
+    elseif event == "CAN_LOCAL_WHISPER_TARGET_RESPONSE" then
+        Answer(...)
+    else -- a friend or guildmate came online, went offline or changed
+        listsChanged = true
+        return
+    end
     if MrglgramFrame:IsShown() then DrawIfChanged() end
 end)
 frame:RegisterEvent("WHO_LIST_UPDATE")
-pcall(frame.RegisterEvent, frame, "CAN_LOCAL_WHISPER_TARGET_RESPONSE")
+for _, event in ipairs({ "CAN_LOCAL_WHISPER_TARGET_RESPONSE", "BN_FRIEND_ACCOUNT_ONLINE", "BN_FRIEND_ACCOUNT_OFFLINE",
+    "FRIENDLIST_UPDATE", "GUILD_ROSTER_UPDATE" }) do
+    pcall(frame.RegisterEvent, frame, event)
+end

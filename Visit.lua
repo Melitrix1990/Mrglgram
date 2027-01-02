@@ -10,14 +10,34 @@ local VERSION = "1"
 local HELLO_AGAIN = 1800 -- seconds before saying hello to the same person again
 local ANSWER_AGAIN = 20  -- seconds between answers to the same person
 
+local KINDS = { "glasses", "neck", "hand", "cape", "nest" } -- only add to the end of this
+
 local greeted, answered = {}, {}
 
 -- kind is "H" (hello, please show me yours) or "C" (here's mine)
 local function SendCard(kind, target)
     local murloc = ns.db.murloc
     local name = murloc.name:gsub("~", "")
-    local card = table.concat({ VERSION, kind, name, murloc.color, ns.MurlocStage(), ns.MurlocHat() or "" }, "~")
+    local card = table.concat({ VERSION, kind, name, murloc.color, ns.MurlocStage(), ns.UsualHat() or "" }, "~")
     C_ChatInfo.SendAddonMessage(PREFIX, card, "WHISPER", target)
+
+    -- Accessories go separately, because version 1.0.0 wouldn't understand a longer card.
+    if not next(murloc.wear) then return end
+    local parts = { VERSION, "W" }
+    for _, kind in ipairs(KINDS) do parts[#parts + 1] = murloc.wear[kind] or "" end
+    C_ChatInfo.SendAddonMessage(PREFIX, table.concat(parts, "~"), "WHISPER", target)
+end
+
+-- What a friend's murloc has on. Only things from the shop get through.
+local function ReadWear(text)
+    local version, list = text:match("^(%d+)~W~([%a~]*)$")
+    if version ~= VERSION then return nil end
+    local wear, i = {}, 0
+    for id in (list .. "~"):gmatch("(%a*)~") do
+        i = i + 1
+        if KINDS[i] and ns.IsKind(id, KINDS[i]) then wear[KINDS[i]] = id end
+    end
+    return wear
 end
 
 -- Never trust what arrives: only known colours, stages and hats get through.
@@ -36,7 +56,7 @@ end
 
 -- Called after one of your whispers has arrived, so we know the other person is online.
 function ns.SayHello(key, target)
-    if not ns.db.share or ns.IsLocked() then return end
+    if not ns.db.share or not ns.db.pet or ns.IsLocked() then return end
     if greeted[key] and GetTime() - greeted[key] < HELLO_AGAIN then return end
     greeted[key] = GetTime()
     SendCard("H", target)
@@ -49,12 +69,23 @@ end
 
 local function Receive(text, sender)
     if not ns.db.share then return end
+    local wear = ReadWear(text)
+    if wear then
+        local from = ns.KeyFor(sender)
+        local chat = from and ns.chats[from]
+        if chat and chat.murloc then
+            chat.murloc.wear = wear
+            ns.DrawMurloc()
+            ns.Refresh(from)
+        end
+        return
+    end
     local kind, card = ReadCard(text)
     local key = kind and ns.KeyFor(sender)
     if not key then return end
 
     local now = GetTime()
-    if kind == "H" and not ns.IsLocked() and not (answered[key] and now - answered[key] < ANSWER_AGAIN) then
+    if kind == "H" and ns.db.pet and not ns.IsLocked() and not (answered[key] and now - answered[key] < ANSWER_AGAIN) then
         answered[key] = now
         SendCard("C", sender)
     end
@@ -63,7 +94,7 @@ local function Receive(text, sender)
     local chat = ns.GetChat(sender)
     local isNew = not chat.murloc
     chat.murloc = card
-    if isNew then
+    if isNew and ns.db.pet then
         ns.AddMessage(key, "note", chat.name .. "'s murloc " .. card.name .. " came to visit")
     end
     ns.DrawMurloc()

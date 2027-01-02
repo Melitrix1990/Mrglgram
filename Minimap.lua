@@ -3,7 +3,6 @@
 
 local ADDON, ns = ...
 
-local PICTURE = "Interface\\AddOns\\" .. ADDON .. "\\Media\\Brand\\round.png"
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 local START_ANGLE = 200 -- degrees around the minimap, until you drag it
 
@@ -37,9 +36,8 @@ local function Build()
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:RegisterForDrag("LeftButton")
 
-    local art = button:CreateTexture(nil, "ARTWORK")
-    art:SetTexture(PICTURE)
-    art:SetAllPoints()
+    button.art = button:CreateTexture(nil, "ARTWORK")
+    button.art:SetAllPoints()
     button.dot = button:CreateTexture(nil, "OVERLAY")
     button.dot:SetTexture(MEDIA .. "circle.tga")
     button.dot:SetSize(12, 12)
@@ -73,6 +71,7 @@ function ns.DrawMinimapButton()
         Place()
         C_Timer.After(2, Place) -- again once other addons have changed the minimap's size or shape
     end
+    button.art:SetTexture(MEDIA .. (ns.IsPlain() and "Brand\\mailround.png" or "Brand\\round.png"))
     button:SetShown(ns.db.minimap)
     button.dot:SetShown(ns.TotalUnread() > 0)
 end

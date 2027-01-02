@@ -36,18 +36,36 @@ local function Paint(object, color)
     end
 end
 
+-- The Forever theme uses squarer shapes, and the game's own lettering for titles.
+local SQUARE = { round = "squareround", inner = "squareinner", outline = "squareoutline", corners = "squarecorners" }
+local shapes, headings = {}, {}
+
+local function DrawShape(texture)
+    local file = shapes[texture]
+    texture:SetTexture(MEDIA .. (ns.IsForever() and SQUARE[file] or file) .. ".tga")
+    if texture.SetTextureSliceMargins then texture:SetTextureSliceMargins(12, 12, 12, 12) end
+end
+
+local function DrawHeading(text)
+    local font = ns.IsForever() and QuestTitleFont and QuestTitleFont:GetFont()
+    text:SetFont(font or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", headings[text], "")
+end
+
 function ns.ApplyTheme(number)
     ns.db.theme = ns.THEMES[number] and number or 1
     for name, color in pairs(ns.ThemeColors(ns.db.theme, ns.db.dark)) do COLORS[name] = color end
     for object, name in pairs(painted) do Paint(object, name) end
+    for texture in pairs(shapes) do DrawShape(texture) end
+    for text in pairs(headings) do DrawHeading(text) end
+    ns.DrawLook()
 end
 
 -- A rounded shape that can stretch to any size. The pictures have a see-through edge and
 -- pixel snapping is off, so the game smooths every side the same way.
 local function RoundTexture(parent, file, level)
     local texture = parent:CreateTexture(nil, "BACKGROUND", nil, level)
-    texture:SetTexture(MEDIA .. file .. ".tga")
-    if texture.SetTextureSliceMargins then texture:SetTextureSliceMargins(12, 12, 12, 12) end
+    shapes[texture] = file
+    DrawShape(texture)
     if texture.SetSnapToPixelGrid then
         texture:SetSnapToPixelGrid(false)
         texture:SetTexelSnappingBias(0)
@@ -76,28 +94,37 @@ local function Text(parent, size, color)
     return text
 end
 
+-- Titles of pages. Only for our own words, as this lettering may lack letters found in names.
+local function Heading(parent, size, color)
+    local text = Text(parent, size, color or "words")
+    headings[text] = size
+    DrawHeading(text)
+    return text
+end
+
 local function Button(parent, label, width, height, color)
     local button = CreateFrame("Button", nil, parent)
     button:SetSize(width, height)
-    Box(button, color or "white", "line")
+    Box(button, color or "button", "line")
     button.label = Text(button, 13)
     button.label:SetPoint("CENTER")
     button.label:SetText(label)
-    button.color = color or "white"
+    button.color = color or "button"
     button:SetScript("OnEnter", function(self) Paint(self.fill, "pop") end)
     button:SetScript("OnLeave", function(self) Paint(self.fill, self.color) end)
     return button
 end
 
-local function Input(parent, hint)
+-- "onPage" is for boxes on the page itself, rather than in the list on the left.
+local function Input(parent, hint, onPage)
     local box = CreateFrame("EditBox", nil, parent)
-    Box(box, "white", "line")
+    Box(box, onPage and "theirs" or "white", "line")
     box:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 13, "")
-    Paint(box, "ink")
+    Paint(box, onPage and "words" or "ink")
     box:SetShadowOffset(0, 0)
     box:SetTextInsets(10, 10, 0, 0)
     box:SetAutoFocus(false)
-    box.hint = Text(box, 13, "faint")
+    box.hint = Text(box, 13, onPage and "quiet" or "faint")
     box.hint:SetPoint("LEFT", 11, 0)
     box.hint:SetText(hint)
     box:SetScript("OnEscapePressed", box.ClearFocus)
@@ -171,7 +198,7 @@ end
 local function NameColor(chat)
     local class = chat.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[chat.class]
     if not class then return "ink" end
-    if ns.db.dark then -- a little paler, so the darker class colours can be read
+    if ns.IsDark() then -- a little paler, so the darker class colours can be read
         return { 0.4 + class.r * 0.6, 0.4 + class.g * 0.6, 0.4 + class.b * 0.6 }
     end
     -- Darkened, because class colours are hard to read on a pale background.
@@ -185,7 +212,9 @@ end
 local function AvatarColor(name)
     local sum = 0
     for i = 1, #name do sum = sum + name:byte(i) * i end
-    return AVATARS[sum % #AVATARS + 1]
+    local color = AVATARS[sum % #AVATARS + 1]
+    if not ns.IsForever() then return color end
+    return { 0.08 + color[1] * 0.35, 0.08 + color[2] * 0.35, 0.08 + color[3] * 0.35 } -- darker, to suit the stone
 end
 
 -- The first letter, including accented ones that take more than one byte.
@@ -194,9 +223,9 @@ local function Initial(name)
 end
 
 -- Shared with Settings.lua
-ns.Paint, ns.Box, ns.Text = Paint, Box, Text
+ns.Paint, ns.Box, ns.Text, ns.Heading = Paint, Box, Text, Heading
 ns.Button, ns.Input, ns.ScrollArea = Button, Input, ScrollArea
-ns.NameColor = NameColor
+ns.NameColor, ns.RoundTexture = NameColor, RoundTexture
 
 ---------------------------------------------------------------------------
 -- List of people
@@ -208,7 +237,7 @@ local DOTS = {
     busy = { 0.90, 0.30, 0.34 }, offline = { 0.62, 0.60, 0.66 },
 }
 
-local function CreateDot(parent, size)
+local function CreateDot(parent, size, color)
     local dot = {}
     for i, part in ipairs({ { "ring", size }, { "fill", size - 4 } }) do
         local circle = parent:CreateTexture(nil, "OVERLAY", nil, 2 + i)
@@ -217,7 +246,7 @@ local function CreateDot(parent, size)
         dot[part[1]] = circle
     end
     dot.fill:SetPoint("CENTER", dot.ring)
-    Paint(dot.ring, "white")
+    Paint(dot.ring, color)
     return dot
 end
 
@@ -230,7 +259,7 @@ end
 local function CreateRow(parent)
     local row = CreateFrame("Button", nil, parent)
     row:SetSize(LIST_WIDTH - 12, 46)
-    Box(row, "white", "line")
+    Box(row, "row", "line")
 
     row.avatar = row:CreateTexture(nil, "ARTWORK")
     row.avatar:SetTexture(MEDIA .. "circle.tga")
@@ -266,7 +295,7 @@ local function CreateRow(parent)
     row.heart:SetSize(17, 17)
     row.heart:SetPoint("BOTTOMRIGHT", row.avatar, "BOTTOMRIGHT", 5, -4)
 
-    row.online = CreateDot(row, 13)
+    row.online = CreateDot(row, 13, "white")
     row.online.ring:SetPoint("TOPRIGHT", row.avatar, "TOPRIGHT", 3, 2)
 
     row:SetScript("OnEnter", function(self)
@@ -307,7 +336,8 @@ local function DrawList()
         local selected = key == ns.selected
         row.edge:SetShown(selected)
         row.fill:SetAlpha(selected and 1 or 0.55)
-        local guest = ns.db.share and chat.murloc
+        local guest = ns.db.share and not ns.IsPlain() and chat.murloc
+        row.avatar:SetTexture(MEDIA .. (ns.IsForever() and "squareround.tga" or "circle.tga"))
         row.face:SetShown(guest and true or false)
         if guest then
             row.face:SetTexture(ns.MurlocPicture(guest.stage, guest.color, "awake"))
@@ -344,16 +374,23 @@ end
 
 local function CreateBubble(parent)
     local bubble = CreateFrame("Frame", nil, parent)
-    Box(bubble, "white", "line")
-    bubble.text = Text(bubble, 13)
+    Box(bubble, "theirs", "line")
+    bubble.text = Text(bubble, 13, "words")
     bubble.text:SetPoint("TOPLEFT", 11, -7)
     bubble.text:SetNonSpaceWrap(true)
-    bubble.time = Text(bubble, 10, "faint")
+    bubble.time = Text(bubble, 10, "quiet")
     -- Lets you click item and quest links inside a message.
     bubble:SetHyperlinksEnabled(true)
     bubble:SetScript("OnHyperlinkClick", function(_, link, text, button)
+        if button == "RightButton" or ns.ClickLink(link) then return end
         SetItemRef(link, text, button)
     end)
+    bubble:EnableMouse(true)
+    bubble:SetScript("OnMouseUp", function(self, button)
+        if button == "RightButton" then ns.CopyMessage(self.message) end
+    end)
+    bubble:SetScript("OnEnter", function(self) self.time:SetText("Right click to copy") end)
+    bubble:SetScript("OnLeave", function(self) self.time:SetText(self.when) end)
     return bubble
 end
 
@@ -366,8 +403,8 @@ local function DrawLive()
         if not item then
             item = CreateFrame("Frame", nil, ui.live)
             item:SetAllPoints()
-            item.text = Text(item, 13)
-            item.name = Text(item, 11, "faint")
+            item.text = Text(item, 13, "words")
+            item.name = Text(item, 11, "quiet")
             item.name:SetPoint("BOTTOMLEFT", item.text, "TOPLEFT", 0, 3)
             item.fill, item.edge = RoundTexture(item, "inner", 1), RoundTexture(item, "outline", 2)
             Paint(item.edge, "line")
@@ -387,7 +424,7 @@ local function DrawLive()
             item.text:SetWidth(ui.live:GetWidth() - 26)
             item.text:SetText(message.text)
             item.name:SetText(message.kind == "out" and string.format("You to %s", message.name) or message.name)
-            Paint(item.fill, message.kind == "out" and "mine" or "white")
+            Paint(item.fill, message.kind == "out" and "mine" or "theirs")
         end
     end
 end
@@ -421,14 +458,16 @@ local function DrawMessages(keepPlace)
         local isNote = message.kind == "note"
         local limit = math.floor(width * 0.74)
         bubble.text:SetWidth(0)
-        bubble.text:SetText(message.text)
+        bubble.message = message
+        bubble.text:SetText(ns.MarkLinks(message.text))
         local textWidth = math.min(limit, math.ceil(bubble.text:GetStringWidth()) + 2)
         bubble.text:SetWidth(textWidth)
         local height = math.ceil(bubble.text:GetStringHeight()) + 14
         bubble:SetSize(textWidth + 22, height)
 
         local day = date("%d %b", message.time)
-        bubble.time:SetText((day ~= lastDay and day .. ", " or "") .. date("%H:%M", message.time))
+        bubble.when = (day ~= lastDay and day .. ", " or "") .. date("%H:%M", message.time)
+        bubble.time:SetText(bubble.when)
         lastDay = day
 
         bubble:ClearAllPoints()
@@ -440,11 +479,11 @@ local function DrawMessages(keepPlace)
         elseif isNote then
             bubble:SetPoint("TOP", 0, -y)
             bubble.time:SetPoint("TOP", bubble, "BOTTOM", 0, -2)
-            Paint(bubble.fill, "pop")
+            Paint(bubble.fill, "note")
         else
             bubble:SetPoint("TOPLEFT", 2, -y)
             bubble.time:SetPoint("TOPLEFT", bubble, "BOTTOMLEFT", 6, -2)
-            Paint(bubble.fill, "white")
+            Paint(bubble.fill, "theirs")
         end
         bubble:Show()
         ns.DrawReaction(bubble, ns.selected, message)
@@ -464,13 +503,48 @@ local function DrawMessages(keepPlace)
     end
 end
 
--- The landing page, shown the first time you open Mrglgram and whenever no chat is open.
+-- The start page, shown the first time you open Mrglgram, when no chat is open, and when
+-- you click the house. With the murloc hidden there's no guide, just the buttons.
 local function DrawHome()
-    local home = ui.home
+    local home, pet = ui.home, ns.db.pet
+    local width = ui.right:GetWidth()
+    home.area.child:SetWidth(width)
     home.title:SetText(ui.firstTime and "Welcome to Mrglgram" or "Mrglgram")
-    home.text:SetText(next(ns.chats) and "Your chats are on the left. To whisper someone else, type their name in the box above them."
+    home.text:SetText(ns.SortedChats()[1] and "Your chats are on the left. To whisper someone else, type their name in the box above them."
         or "Whispers you get will show up here. You can also start a chat by typing someone's name on the left, or a BattleTag like Name#1234 for a Battle.net friend.")
-    home.text:SetWidth(math.min(340, ui.right:GetWidth() - 20))
+    for _, part in ipairs({ home.picture, home.title, home.text, home.choose, home.test }) do part:ClearAllPoints() end
+    home.guide:SetShown(pet)
+    home.text:SetJustifyH(pet and "LEFT" or "CENTER")
+    local bottom
+    if pet then
+        home.picture:SetSize(58, 58)
+        home.picture:SetPoint("TOPLEFT", 0, -2)
+        home.title:SetPoint("TOPLEFT", 68, -4)
+        home.text:SetPoint("TOPLEFT", 68, -29)
+        home.text:SetWidth(width - 70)
+        bottom = math.max(64, 29 + home.text:GetStringHeight()) + 10
+        local half = math.floor((width - 8) / 2)
+        home.choose:SetPoint("TOPLEFT", 0, -bottom)
+        home.test:SetPoint("TOPLEFT", half + 8, -bottom)
+        home.choose:SetSize(half, 28)
+        home.test:SetSize(half, 28)
+        home.guide:SetPoint("TOPLEFT", 0, -bottom - 44)
+        bottom = bottom + 44 + ns.DrawGuide(width)
+    else
+        home.picture:SetSize(124, 124)
+        home.picture:SetPoint("TOP", 0, -22)
+        home.title:SetPoint("TOP", 0, -160)
+        home.text:SetPoint("TOP", 0, -192)
+        home.text:SetWidth(math.min(340, width - 20))
+        bottom = 192 + home.text:GetStringHeight() + 16
+        home.choose:SetPoint("TOP", 0, -bottom)
+        home.test:SetPoint("TOP", 0, -bottom - 40)
+        home.choose:SetSize(210, 32)
+        home.test:SetSize(210, 32)
+        bottom = bottom + 76
+    end
+    home.area:SetContentHeight(bottom)
+    home.area:ScrollTo(home.area:GetVerticalScroll())
 end
 
 local function DrawHeader()
@@ -485,12 +559,12 @@ local function DrawHeader()
     local canType = chat ~= nil and ns.selected ~= ns.LIVE
     ui.who:SetShown(canType)
     if canType then ui.who:SetWidth(math.min(ui.name:GetStringWidth(), ui.name:GetWidth()) + 4) end
-    ui.delete:SetShown(canType)
+    ui.close:SetShown(canType)
     local state = canType and ns.Status(ns.selected) or nil
     DrawDot(ui.online, state)
     ui.status:SetShown(canType)
     if canType then
-        ui.status.text:SetText(ns.StatusText(ns.selected))
+        ui.status.text:SetText(ns.AboutText(ns.selected))
         ui.status.text:SetPoint("LEFT", state and 17 or 2, 0)
     end
     ui.input:SetShown(canType)
@@ -507,14 +581,15 @@ end
 -- Actions
 ---------------------------------------------------------------------------
 
-local function ResetDelete()
-    ui.delete.sure = false
-    ui.delete.label:SetText("Delete chat")
+function ns.ForgetDraft(key)
+    drafts[key] = nil
+    if ns.selected == key then ui.input:SetText("") end
 end
 
 local function DrawPage()
     if ui.page == "settings" then ns.DrawSettings() end
     if ui.page == "shop" then ns.DrawShop() end
+    if ui.page == "album" then ns.DrawAlbum() end
 end
 
 -- Called when someone comes online, leaves or changes zone.
@@ -525,13 +600,13 @@ function ns.DrawStatus()
 end
 
 function ns.IsReading(key)
-    return ui.frame and ui.frame:IsShown() and not ui.page and ns.selected == key
+    return ui.frame and ui.frame:IsShown() and not ui.page and not ui.playing and ns.selected == key
 end
 
 -- Called once the dungeon whispers have been moved into their proper chats.
 function ns.CloseLive(key)
     if ns.selected == ns.LIVE then ns.selected = nil end
-    if key and not ns.selected and ui.frame:IsShown() and not ui.page then
+    if key and not ns.selected and ui.frame:IsShown() and not ui.page and not ui.playing then
         ns.Select(key)
     else
         ns.Refresh()
@@ -540,11 +615,13 @@ end
 
 -- Shows the "settings" or "shop" page, or the chats if name is nil.
 function ns.ShowPage(name)
-    ui.page = name
+    ui.page, ui.playing = name, false
+    ns.StopPlay()
     for other, area in pairs(ui.pages) do
         area:SetShown(other == name)
         area.cover:SetShown(other == name)
-        ui.tabs[other].label:SetText(other == name and "Chats" or other == "shop" and "Shop" or "Settings")
+        local tab = ui.tabs[other] -- the album doesn't have one
+        if tab then tab.label:SetText(other == name and "Chats" or other == "shop" and "Shop" or "Settings") end
     end
     ui.side:SetShown(name == nil)
     ui.right:SetShown(name == nil)
@@ -558,8 +635,9 @@ function ns.Select(key)
         if ns.selected then drafts[ns.selected] = ui.input:GetText() end
         ns.selected = key
         ui.input:SetText(drafts[key] or "")
-        ResetDelete()
     end
+    local chat = ns.Chat(key)
+    if chat then chat.closed = nil end
     ns.MarkRead(key)
     DrawHeader()
     DrawMessages()
@@ -591,7 +669,7 @@ end
 function ns.ShowHome()
     if ns.selected then drafts[ns.selected] = ui.input:GetText() end
     ns.selected = nil
-    ResetDelete()
+    ui.home.area:ScrollTo(0)
     ns.ShowPage(nil)
     DrawMessages()
     ns.DrawMurloc()
@@ -627,10 +705,41 @@ function ns.Open(key)
 end
 
 function ns.Toggle()
-    if ui.frame:IsShown() then ui.frame:Hide() else ns.Open() end
+    if ui.frame:IsShown() then
+        ui.frame:Hide()
+    else
+        ns.Open()
+    end
+end
+
+-- Playing takes the place of the chat. Your list of chats stays where it is.
+function ns.OpenPlay()
+    if not ns.CanPlay() then
+        ns.Print(ns.db.pet and "your murloc is a bit small to play. Once it's a Puddle pal you'll see a Play button."
+            or "your murloc is hidden. You can bring it back in Settings.")
+        return
+    end
+    ui.frame:Show()
+    ns.ShowPage(nil)
+    ui.playing = true
+    ui.right:Hide()
+    ns.StartPlay()
 end
 
 function ns.OpenPage(name)
+    if name == "shop" and not ns.db.pet then
+        ns.Print("your murloc is hidden, so the shop is closed. You can bring it back in Settings.")
+        name = "settings"
+    end
+    if name == "play" then return ns.OpenPlay() end
+    if name == "album" then
+        if not ns.db.pet then
+            ns.Print("your murloc is hidden. You can bring it back in Settings.")
+            name = "settings"
+        else
+            ns.OpenAlbum()
+        end
+    end
     ui.frame:Show()
     ns.ShowPage(name)
 end
@@ -683,6 +792,30 @@ end
 -- Creating it all
 ---------------------------------------------------------------------------
 
+-- Draws everything that depends on the theme's style, or on whether the murloc is showing.
+function ns.DrawLook()
+    if not ui.grip then return end -- the window isn't finished yet
+    local forever, plain, pet = ns.IsForever(), ns.IsPlain(), ns.db.pet
+    ui.bubble.art:SetTexture(MEDIA .. (plain and "Brand\\mailround.png" or "Brand\\phone.png"))
+    ui.logo.art:SetTexture(MEDIA .. (plain and "Brand\\mail.png" or "Brand\\round.png"))
+    ui.home.picture:SetTexture(MEDIA .. (plain and "Brand\\mail.png" or "Brand\\app.png"))
+    ui.home.choose.label:SetText(pet and "Choose a theme and murloc" or "Choose a theme")
+    ui.tabs.shop:SetShown(pet)
+    ui.list:SetPoint("BOTTOMRIGHT", -6, pet and 194 or 6) -- the list gets the murloc's space
+    -- In the Forever theme the title bar and list reach the edges of the window.
+    for _, panel in ipairs({ { ui.bar, -6, 6, 6, -4 }, { ui.side, -6, 2, 4, -6 } }) do
+        local frame, left, top, right, bottom = panel[1], panel[2], panel[3], panel[4], panel[5]
+        if not forever then left, top, right, bottom = 0, 0, 0, 0 end
+        for _, shape in ipairs({ frame.fill, frame.edge }) do
+            shape:SetPoint("TOPLEFT", left, top)
+            shape:SetPoint("BOTTOMRIGHT", right, bottom)
+        end
+        frame.edge:SetShown(forever)
+    end
+    ns.DrawMurloc()
+    ns.DrawMinimapButton()
+end
+
 local function BuildBubble()
     local bubble = CreateFrame("Button", "MrglgramBubble", UIParent)
     bubble:SetSize(68, 68)
@@ -691,7 +824,6 @@ local function BuildBubble()
     MakeMovable(bubble, bubble, "bubbleSpot")
 
     bubble.art = bubble:CreateTexture(nil, "ARTWORK")
-    bubble.art:SetTexture(MEDIA .. "Brand\\phone.png")
     bubble.art:SetAllPoints()
 
     bubble.badge = bubble:CreateTexture(nil, "OVERLAY", nil, 1)
@@ -755,17 +887,17 @@ function ns.BuildWindow()
     bar:SetPoint("TOPLEFT", 6, -6)
     bar:SetPoint("TOPRIGHT", -6, -6)
     bar:SetHeight(34)
-    Box(bar, "bar")
+    Box(bar, "bar", "line")
+    ui.bar = bar
     MakeMovable(frame, bar, "windowSpot")
-    local title = Text(bar, 17)
+    local title = Heading(bar, 17, "ink")
     title:SetPoint("LEFT", 42, 0)
     title:SetText("Mrglgram")
     local logo = CreateFrame("Button", nil, bar)
     logo:SetSize(30, 30)
     logo:SetPoint("LEFT", 6, 0)
-    local art = logo:CreateTexture(nil, "ARTWORK")
-    art:SetTexture(MEDIA .. "Brand\\round.png")
-    art:SetAllPoints()
+    logo.art = logo:CreateTexture(nil, "ARTWORK")
+    logo.art:SetAllPoints()
     logo:SetScript("OnClick", ns.ShowHome)
     logo:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -777,8 +909,27 @@ function ns.BuildWindow()
     local close = Button(bar, "x", 24, 24)
     close:SetPoint("RIGHT", -6, 0)
     close:SetScript("OnClick", function() frame:Hide() end)
+    local house = Button(bar, "", 24, 24)
+    house:SetPoint("RIGHT", -36, 0)
+    house.picture = house:CreateTexture(nil, "ARTWORK")
+    house.picture:SetTexture(MEDIA .. "Brand\\home.png")
+    house.picture:SetSize(15, 15)
+    house.picture:SetPoint("CENTER")
+    Paint(house.picture, "ink")
+    house:SetScript("OnClick", ns.ShowHome)
+    house:SetScript("OnEnter", function(self)
+        Paint(self.fill, "pop")
+        GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+        GameTooltip:SetText("Go to the start page")
+        GameTooltip:Show()
+    end)
+    house:SetScript("OnLeave", function(self)
+        Paint(self.fill, self.color)
+        GameTooltip:Hide()
+    end)
+    ui.house = house
     ui.pages, ui.tabs = {}, {}
-    for name, place in pairs({ settings = { "Settings", 78, -36 }, shop = { "Shop", 62, -120 } }) do
+    for name, place in pairs({ settings = { "Settings", 78, -66 }, shop = { "Shop", 62, -150 } }) do
         local tab = Button(bar, place[1], place[2], 24)
         tab:SetPoint("RIGHT", place[3], 0)
         tab:SetScript("OnClick", function()
@@ -792,7 +943,7 @@ function ns.BuildWindow()
     side:SetPoint("TOPLEFT", 6, -44)
     side:SetPoint("BOTTOMLEFT", 6, 6)
     side:SetWidth(LIST_WIDTH)
-    Box(side, "pool")
+    Box(side, "pool", "line")
     ui.side = side
     ui.new = Input(side, "Whisper someone new")
     ui.new:SetPoint("TOPLEFT", 6, -6)
@@ -811,7 +962,7 @@ function ns.BuildWindow()
     end)
     ui.list = ScrollArea(side, "pool")
     ui.list:SetPoint("TOPLEFT", 6, -42)
-    ui.list:SetPoint("BOTTOMRIGHT", -6, 182)
+    ui.list:SetPoint("BOTTOMRIGHT", -6, 194)
     ui.list.child:SetWidth(LIST_WIDTH - 12)
     ui.rows = {}
     local murloc = ns.BuildMurloc(side)
@@ -824,7 +975,7 @@ function ns.BuildWindow()
     right:SetPoint("TOPLEFT", side, "TOPRIGHT", 10, 0)
     right:SetPoint("BOTTOMRIGHT", -18, 12)
     ui.right = right
-    ui.name = Text(right, 17)
+    ui.name = Text(right, 17, "words")
     ui.name:SetPoint("TOPLEFT", 2, -6)
     ui.name:SetPoint("TOPRIGHT", -110, -6)
     ui.name:SetWordWrap(false)
@@ -837,24 +988,24 @@ function ns.BuildWindow()
         ns.PersonMenu(ns.selected)
     end)
     ui.who:SetScript("OnEnter", function(self)
-        Paint(ui.name, "faint")
+        Paint(ui.name, "quiet")
         GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
         GameTooltip:SetText("Click to invite, ignore and more")
         GameTooltip:Show()
     end)
     ui.who:SetScript("OnLeave", function()
-        Paint(ui.name, "ink")
+        Paint(ui.name, "words")
         GameTooltip:Hide()
     end)
     ui.status = CreateFrame("Button", nil, right) -- under the name: online or offline, and their zone
     ui.status:SetPoint("TOPLEFT", 0, -28)
-    ui.status:SetPoint("TOPRIGHT", -110, -28)
+    ui.status:SetPoint("TOPRIGHT", 0, -28)
     ui.status:SetHeight(18)
-    ui.status.text = Text(ui.status, 12, "faint")
+    ui.status.text = Text(ui.status, 12, "quiet")
     ui.status.text:SetPoint("LEFT", 2, 0)
     ui.status.text:SetPoint("RIGHT")
     ui.status.text:SetWordWrap(false)
-    ui.online = CreateDot(ui.status, 13)
+    ui.online = CreateDot(ui.status, 13, "theirs")
     ui.online.ring:SetPoint("LEFT", 1, 0)
     ui.status:SetScript("OnClick", function() ns.LookUp(ns.selected) end)
     ui.status:SetScript("OnEnter", function(self)
@@ -867,23 +1018,24 @@ function ns.BuildWindow()
     ui.heart = right:CreateTexture(nil, "ARTWORK")
     ui.heart:SetTexture(MEDIA .. "heart.tga")
     ui.heart:SetSize(20, 20)
-    ui.delete = Button(right, "Delete chat", 98, 26, "soft")
-    ui.delete:SetPoint("TOPRIGHT", 0, -1)
-    ui.delete:SetScript("OnClick", function(self)
-        if not self.sure then -- ask once before deleting
-            self.sure = true
-            self.label:SetText("Are you sure?")
-            C_Timer.After(4, ResetDelete)
-            return
-        end
-        local key = ns.selected
-        ResetDelete()
-        drafts[key] = nil
-        ui.input:SetText("")
-        ns.DeleteChat(key)
+    ui.close = Button(right, "Close chat", 98, 26, "soft")
+    ui.close:SetPoint("TOPRIGHT", 0, -1)
+    ui.close:SetScript("OnClick", function()
+        GameTooltip:Hide()
+        ns.CloseChat(ns.selected)
+    end)
+    ui.close:SetScript("OnEnter", function(self)
+        Paint(self.fill, "pop")
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+        GameTooltip:SetText("Takes this chat off your list and keeps the messages.\nTo delete them, right click the name.")
+        GameTooltip:Show()
+    end)
+    ui.close:SetScript("OnLeave", function(self)
+        Paint(self.fill, self.color)
+        GameTooltip:Hide()
     end)
 
-    ui.input = Input(right, "Type a message")
+    ui.input = Input(right, "Type a message", true)
     ui.input:SetPoint("BOTTOMLEFT")
     ui.input:SetPoint("BOTTOMRIGHT", -78, 0)
     ui.input:SetHeight(34)
@@ -895,7 +1047,7 @@ function ns.BuildWindow()
     ui.send:SetPoint("BOTTOMRIGHT")
     ui.send:SetScript("OnClick", SendInput)
 
-    ui.notice = Text(right, 12)
+    ui.notice = Text(right, 12, "words")
     ui.notice:SetPoint("BOTTOMLEFT", 4, 40)
     ui.notice:SetPoint("BOTTOMRIGHT", -4, 40)
     ui.notice:SetText("Addons can't send whispers in here. You can still reply with /r in the normal chat box.")
@@ -912,27 +1064,31 @@ function ns.BuildWindow()
     ui.liveItems = {}
     ui.home = CreateFrame("Frame", nil, right)
     ui.home:SetAllPoints()
-    local picture = ui.home:CreateTexture(nil, "ARTWORK")
-    picture:SetTexture(MEDIA .. "Brand\\app.png")
-    picture:SetSize(124, 124)
-    picture:SetPoint("TOP", 0, -22)
-    ui.home.title = Text(ui.home, 20)
-    ui.home.title:SetPoint("TOP", 0, -160)
-    ui.home.text = Text(ui.home, 13)
-    ui.home.text:SetPoint("TOP", 0, -192)
-    ui.home.text:SetJustifyH("CENTER")
-    local choose = Button(ui.home, "Choose a theme and murloc", 210, 32, "bar")
-    choose:SetPoint("TOP", ui.home.text, "BOTTOM", 0, -16)
-    choose:SetScript("OnClick", ns.OpenSettings)
-    local test = Button(ui.home, "Get a test whisper", 210, 32, "soft")
-    test:SetPoint("TOP", choose, "BOTTOM", 0, -8)
-    test:SetScript("OnClick", function()
+    ui.home.area = ScrollArea(ui.home)
+    ui.home.area:SetAllPoints()
+    local page = ui.home.area.child
+    ui.home.picture = page:CreateTexture(nil, "ARTWORK")
+    ui.home.title = Heading(page, 20)
+    ui.home.text = Text(page, 12, "words")
+    ui.home.choose = Button(page, "Choose a theme and murloc", 210, 32, "bar")
+    ui.home.choose:SetScript("OnClick", ns.OpenSettings)
+    ui.home.test = Button(page, "Get a test whisper", 210, 32, "soft")
+    ui.home.test:SetScript("OnClick", function()
         local _, key = ns.Demo()
         ns.Select(key)
     end)
+    for _, button in ipairs({ ui.home.choose, ui.home.test }) do
+        button.label:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 12, "")
+    end
+    ui.home.guide = ns.BuildGuide(page)
+
+    local play = ns.BuildPlay(frame)
+    play:SetPoint("TOPLEFT", side, "TOPRIGHT", 10, 0)
+    play:SetPoint("BOTTOMRIGHT", -18, 12)
 
     ui.pages.settings = ns.BuildSettings(frame)
     ui.pages.shop = ns.BuildShop(frame)
+    ui.pages.album = ns.BuildAlbum(frame)
     for _, area in pairs(ui.pages) do
         area:Hide()
         area.cover:Hide()
@@ -957,12 +1113,17 @@ function ns.BuildWindow()
         local point, _, relative, x, y = frame:GetPoint()
         ns.db.windowSpot = { point, relative, x, y }
     end)
+    ui.grip = grip
     frame:SetScript("OnSizeChanged", function()
-        if not frame:IsShown() then return end
+        if not ui.frame:IsShown() then return end
         DrawList()
         DrawMessages(true)
         DrawPage()
+        ns.DrawPlay()
+        if ui.home:IsShown() then DrawHome() end
     end)
+
+    ns.DrawLook()
 
     -- Shift-clicking an item while typing here adds its link.
     local function InsertLink(link)
@@ -976,8 +1137,10 @@ function ns.BuildWindow()
         hooksecurefunc("ChatEdit_InsertLink", InsertLink)
     end
 
+    frame:SetScript("OnShow", function() ns.DrawMurloc() end) -- it isn't drawn while the window is closed
+
     -- Keeps the "addon chat is paused" notice up to date.
     C_Timer.NewTicker(2, function()
-        if frame:IsShown() then DrawHeader() end
+        if ui.frame:IsShown() then DrawHeader() end
     end)
 end

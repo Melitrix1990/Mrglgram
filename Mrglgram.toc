@@ -10,6 +10,9 @@
 Themes.lua
 Core.lua
 Murloc.lua
+Scenes.lua
+Presents.lua
+Play.lua
 Shop.lua
 Visit.lua
 Status.lua
@@ -17,6 +20,10 @@ React.lua
 Holidays.lua
 Stickers.lua
 Minimap.lua
+Guide.lua
+Album.lua
+Crab.lua
+Copy.lua
 Window.lua
 People.lua
 Search.lua

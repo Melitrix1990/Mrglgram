@@ -56,7 +56,7 @@ local function Gather()
         found[ns.KeyFor(surname and surname ~= "" and first .. " " .. surname or first) or ""] = true
     end
 
-    for _, key in ipairs(ns.SortedChats()) do
+    for _, key in ipairs(ns.SortedChats(true)) do
         local chat = ns.Chat(key)
         if key ~= ns.LIVE and not chat.demo and not chat.friend then Add(chat.name, "Chat", chat.class) end
     end
@@ -154,7 +154,7 @@ end
 
 local function Mark(number)
     marked = number
-    for i, row in ipairs(menu.rows) do ns.Paint(row.fill, i == marked and "soft" or "paper") end
+    for i, row in ipairs(menu.rows) do ns.Paint(row.fill, i == marked and "soft" or "list") end
 end
 
 local function Choose(row)
@@ -168,7 +168,7 @@ local function Build()
     menu:SetWidth(WIDTH)
     menu:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -4)
     menu:EnableMouse(true)
-    ns.Box(menu, "paper", "line")
+    ns.Box(menu, "list", "line")
     menu.none = ns.Text(menu, 12, "faint")
     menu.none:SetPoint("TOPLEFT", 12, -10)
     menu.none:SetWidth(WIDTH - 24)
@@ -178,7 +178,7 @@ local function Build()
         local row = CreateFrame("Button", nil, menu)
         row:SetSize(WIDTH - 12, ROW)
         row:SetPoint("TOPLEFT", 6, -6 - (i - 1) * ROW)
-        ns.Box(row, "paper")
+        ns.Box(row, "list")
         row.label = ns.Text(row, 11, "faint")
         row.label:SetPoint("RIGHT", -8, 0)
         row.name = ns.Text(row, 13)

@@ -8,6 +8,7 @@ local _, ns = ...
 local WIDTH, ROW = 190, 26
 
 local holder, menu, copy
+local Build
 
 -- Asks the game something. Gives nil if it can't answer, or the answer is hidden from addons.
 local function Ask(run, ...)
@@ -107,16 +108,24 @@ local function PlaceAtMouse(frame)
 end
 
 -- A small box with text you can copy, since addons can't copy it for you.
-local function ShowCopy(text, hint)
+-- "long" gives you a bigger box, for a whole chat.
+function ns.ShowCopy(text, hint, long)
+    if not holder then Build() end
     menu:Hide()
+    local box = long and copy.long or copy.box
+    copy:SetWidth(long and 420 or 260)
+    copy.hint:SetWidth(long and 392 or 232)
     copy.hint:SetText(hint)
-    copy.box:SetText(text)
-    copy:SetHeight(copy.hint:GetStringHeight() + 62)
+    copy.box:SetShown(not long)
+    copy.area:SetShown(long == true)
+    copy.area.cover:SetShown(long == true)
+    box:SetText(text)
+    copy:SetHeight(copy.hint:GetStringHeight() + (long and 282 or 62))
     PlaceAtMouse(copy)
     copy:Show()
     holder:Show()
-    copy.box:SetFocus()
-    copy.box:HighlightText()
+    box:SetFocus()
+    box:HighlightText()
 end
 
 local function Panel(width)
@@ -124,12 +133,12 @@ local function Panel(width)
     panel:SetWidth(width)
     panel:SetClampedToScreen(true)
     panel:EnableMouse(true)
-    ns.Box(panel, "paper", "line")
+    ns.Box(panel, "list", "line")
     panel:Hide()
     return panel
 end
 
-local function Build()
+function Build()
     -- Covers the screen while the menu is open, so clicking anywhere else closes it.
     holder = CreateFrame("Button", nil, MrglgramFrame)
     holder:SetFrameStrata("DIALOG")
@@ -158,6 +167,24 @@ local function Build()
     copy.box:SetHeight(30)
     copy.box:SetScript("OnEscapePressed", function() holder:Hide() end)
     copy.box:SetScript("OnEnterPressed", function() holder:Hide() end)
+
+    copy.area = ns.ScrollArea(copy, "list")
+    copy.area:SetPoint("BOTTOMLEFT", 14, 12)
+    copy.area:SetSize(392, 250)
+    copy.area.child:SetWidth(392)
+    copy.long = CreateFrame("EditBox", nil, copy.area.child)
+    copy.long:SetMultiLine(true)
+    copy.long:SetMaxLetters(0) -- no limit
+    copy.long:SetAutoFocus(false)
+    copy.long:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 12, "")
+    ns.Paint(copy.long, "ink")
+    copy.long:SetPoint("TOPLEFT")
+    copy.long:SetWidth(392)
+    copy.long:SetScript("OnEscapePressed", function() holder:Hide() end)
+    copy.long:SetScript("OnSizeChanged", function(self) -- it grows to fit what's in it
+        copy.area:SetContentHeight(self:GetHeight())
+        copy.area:ScrollTo(copy.area:GetVerticalScroll())
+    end)
 end
 
 local function Row(i)
@@ -166,15 +193,15 @@ local function Row(i)
     row = CreateFrame("Button", nil, menu)
     row:SetSize(WIDTH - 12, ROW)
     row:SetPoint("TOPLEFT", 6, -34 - (i - 1) * ROW)
-    ns.Box(row, "paper")
+    ns.Box(row, "list")
     row.label = ns.Text(row, 13)
     row.label:SetPoint("LEFT", 8, 0)
     row:SetScript("OnEnter", function(self) ns.Paint(self.fill, "soft") end)
-    row:SetScript("OnLeave", function(self) ns.Paint(self.fill, "paper") end)
+    row:SetScript("OnLeave", function(self) ns.Paint(self.fill, "list") end)
     row:SetScript("OnClick", function(self)
-        if self.confirm and not self.sure then -- ask once, the same as deleting a chat
+        if self.confirm and not self.sure then -- ask once
             self.sure = true
-            self.label:SetText("Click again to ignore")
+            self.label:SetText(self.confirm)
             return
         end
         holder:Hide()
@@ -190,13 +217,13 @@ function ns.PersonMenu(key)
     if not holder then Build() end
 
     local count = 0
-    local function Add(label, run, confirm)
+    local function Add(label, run, confirm, always)
         count = count + 1
         local row = Row(count)
         row.run, row.confirm, row.sure = run, confirm, false
         row.label:SetText(label)
-        ns.Paint(row.fill, "paper")
-        local works = run ~= nil and not chat.demo
+        ns.Paint(row.fill, "list")
+        local works = run ~= nil and (always or not chat.demo)
         row:SetEnabled(works)
         row:SetAlpha(works and 1 or 0.45)
         row:Show()
@@ -210,19 +237,22 @@ function ns.PersonMenu(key)
         if not IsFriend(chat) then Add("Add friend", function() C_FriendList.AddFriend(chat.name) end) end
         if Ask(IsInGuild) and Ask(CanGuildInvite) then
             Add("Invite to guild", function()
-                ShowCopy("/ginvite " .. chat.name, "Addons can't send guild invites. Press Ctrl+C to copy this, then paste it into the normal chat box.")
+                ns.ShowCopy("/ginvite " .. chat.name, "Addons can't send guild invites. Press Ctrl+C to copy this, then paste it into the normal chat box.")
             end)
         end
-        Add("Copy name", function() ShowCopy(chat.name, "Press Ctrl+C to copy the name.") end)
+        Add("Copy name", function() ns.ShowCopy(chat.name, "Press Ctrl+C to copy the name.") end)
         if IsIgnored(chat) then
             Add("Stop ignoring", function() SetIgnored(key, chat, false) end)
         else
-            Add("Ignore", function() SetIgnored(key, chat, true) end, true)
+            Add("Ignore", function() SetIgnored(key, chat, true) end, "Click again to ignore")
         end
         local report = Report(key, chat)
         if report then Add("Report", report) end
     end
-    if chat.demo then note = "These don't work on the test whisper, because it isn't a real player." end
+    Add("Copy whole chat", function() ns.CopyChat(chat) end, nil, true)
+    Add("Close chat", function() ns.CloseChat(key) end, nil, true)
+    Add("Delete chat", function() ns.DeleteChat(key) end, "Click again to delete", true)
+    if chat.demo then note = "Most of these don't work on the test whisper, because it isn't a real player." end
     for i = count + 1, #menu.rows do menu.rows[i]:Hide() end
 
     local height = 42 + count * ROW

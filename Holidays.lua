@@ -1,5 +1,6 @@
 -- Mrglgram: Holidays
--- Dresses your murloc up while one of the game's holidays is on.
+-- Dresses your murloc up while one of the game's holidays is on, and gives it a helmet,
+-- sword and shield in dungeons, raids, battlegrounds and arenas.
 
 local _, ns = ...
 
@@ -22,10 +23,23 @@ function ns.Holiday()
     return ns.db.outfits and current or nil
 end
 
--- What your murloc is wearing now: a holiday outfit, or the hat you chose.
-function ns.MurlocHat()
+-- Your murloc's holiday outfit, or the hat you chose. This is what friends see.
+function ns.UsualHat()
     local holiday = ns.Holiday()
     return holiday and holiday.id or ns.db.murloc.hat
+end
+
+local BATTLES = { party = true, raid = true, pvp = true, arena = true } -- "party" is a dungeon
+
+function ns.InBattle()
+    local inside, kind = IsInInstance()
+    return inside and BATTLES[kind] or false
+end
+
+-- What your murloc is wearing now.
+function ns.MurlocHat()
+    if ns.db.outfits and ns.InBattle() then return "dungeon" end
+    return ns.UsualHat()
 end
 
 -- True for anything a murloc can wear. Used to check what other players send.
@@ -33,7 +47,7 @@ function ns.CanWear(id)
     for _, holiday in ipairs(HOLIDAYS) do
         if holiday.id == id then return true end
     end
-    return ns.IsHat(id)
+    return ns.IsKind(id, "hat")
 end
 
 local function FromCalendar()
@@ -73,12 +87,27 @@ function ns.CheckHoliday()
     ns.Refresh()
 end
 
+-- Changes its clothes when you go in or out of a dungeon or battleground.
+local wearing
+function ns.Redress()
+    local hat = ns.MurlocHat()
+    if hat == wearing then return end
+    wearing = hat
+    ns.DrawMurloc()
+    ns.DrawPlay()
+    ns.Refresh()
+end
+
+local asked -- for the calendar, once after you log in
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("CALENDAR_UPDATE_EVENT_LIST")
+frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 frame:SetScript("OnEvent", function(self, event)
-    if event == "PLAYER_ENTERING_WORLD" then
-        self:UnregisterEvent(event)
+    if event ~= "CALENDAR_UPDATE_EVENT_LIST" and ns.db then ns.Redress() end
+    if event == "ZONE_CHANGED_NEW_AREA" then return end
+    if event == "PLAYER_ENTERING_WORLD" and not asked then
+        asked = true
         pcall(C_Calendar.OpenCalendar) -- asks the game to load the calendar, without showing it
         C_Timer.NewTicker(600, ns.CheckHoliday)
     end

@@ -16,7 +16,7 @@ local STICKERS = {
 }
 
 function ns.StickerFor(message)
-    if not ns.db.stickers or message.kind == "note" then return nil end
+    if not ns.db.stickers or not ns.db.pet or message.kind == "note" then return nil end
     -- Leave out item and quest links, so a [Love Potion] isn't a sticker.
     local text = message.text:gsub("|H.-|h.-|h", ""):lower()
     for _, sticker in ipairs(STICKERS) do
@@ -41,20 +41,19 @@ function ns.DrawSticker(bubble, id, isMine, chat)
         return 0
     end
     if not bubble.sticker then
-        bubble.sticker = {}
-        for i = 1, 3 do
-            bubble.sticker[i] = bubble:CreateTexture(nil, "ARTWORK", nil, i)
-            bubble.sticker[i]:SetSize(SIZE, SIZE)
-        end
+        local body, extra = ns.CreateBody(bubble, SIZE), bubble:CreateTexture(nil, "ARTWORK", nil, 6)
+        bubble.sticker = { extra = extra }
+        for _, part in ipairs(body.parts) do table.insert(bubble.sticker, part) end
+        table.insert(bubble.sticker, extra)
+        for _, part in ipairs(bubble.sticker) do part:SetSize(SIZE, SIZE) end
     end
 
     local murloc = not isMine and MurlocFor(chat)
-        or { stage = ns.MurlocStage(), color = ns.db.murloc.color, hat = ns.MurlocHat() }
+        or { stage = ns.MurlocStage(), color = ns.db.murloc.color, hat = ns.MurlocHat(),
+            wear = ns.db.murloc.wear }
     local stage = math.max(3, murloc.stage) -- eggs and tadpoles have no arms to hug with
-    local body, hat, extra = bubble.sticker[1], bubble.sticker[2], bubble.sticker[3]
-    body:SetTexture(ns.MurlocPicture(stage, murloc.color, id == "gn" and "asleep" or "happy"))
-    hat:SetShown(murloc.hat ~= nil)
-    if murloc.hat then hat:SetTexture(ns.HatPicture(murloc.hat, stage)) end
+    local body, extra = bubble.sticker[1], bubble.sticker.extra
+    ns.DressBody(body, stage, murloc.color, id == "gn" and "asleep" or "happy", murloc.hat, murloc.wear, true)
     extra:SetTexture(ns.ShopPicture("sticker" .. id))
     body:Show()
     extra:Show()

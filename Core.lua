@@ -162,6 +162,7 @@ function ns.AddMessage(key, kind, text, when)
     local chat = ns.chats[key]
     if not chat then return end
     chat.last = when or time()
+    chat.closed = nil -- a closed chat comes back to the list
     chat.reacted = nil
     table.insert(chat.messages, { kind = kind, text = text, time = chat.last })
     while #chat.messages > MAX_MESSAGES do table.remove(chat.messages, 1) end
@@ -192,8 +193,23 @@ function ns.Besties()
     return besties
 end
 
+-- Takes a chat off the list and keeps its messages. It comes back when either of you
+-- whispers again, or when you open it from the box at the top.
+function ns.CloseChat(key)
+    local chat = ns.chats[key]
+    if not chat then return end
+    ns.MarkRead(key)
+    chat.closed = true
+    if ns.selected == key then
+        ns.ShowHome()
+    else
+        Changed()
+    end
+end
+
 function ns.DeleteChat(key)
     ns.chats[key] = nil
+    ns.ForgetDraft(key)
     if ns.selected == key then ns.selected = nil end
     Changed()
 end
@@ -210,10 +226,12 @@ function ns.TotalUnread()
     return total
 end
 
--- Chat keys, newest first.
-function ns.SortedChats()
+-- Chat keys, newest first. Closed chats are left out unless you ask for all of them.
+function ns.SortedChats(all)
     local keys = {}
-    for key in pairs(ns.chats) do keys[#keys + 1] = key end
+    for key, chat in pairs(ns.chats) do
+        if all or not chat.closed then keys[#keys + 1] = key end
+    end
     table.sort(keys, function(a, b)
         local x, y = ns.chats[a].last, ns.chats[b].last
         if x == y then return a < b end
@@ -598,10 +616,19 @@ frame:SetScript("OnEvent", function(self, event, ...)
         ns.db.theme = 1
     end
     ns.db.murloc = ns.db.murloc or { name = "Gurglebee", color = "blue", whispers = 0 }
+    ns.db.murloc.wear = ns.db.murloc.wear or {} -- what it has on, apart from its hat
     ns.db.shells = ns.db.shells or ns.db.murloc.whispers -- shells for whispers already sent
     ns.db.owned = ns.db.owned or {}
     ns.db.out = ns.db.out or {}
-    for _, choice in ipairs({ "share", "stickers", "outfits", "minimap" }) do
+    ns.db.home = ns.db.home or "tide" -- where your murloc lives
+    ns.db.homes = ns.db.homes or { tide = 1 } -- the places you own, and 1 to 3 for their upgrades
+    ns.db.keepsakes = ns.db.keepsakes or {}
+    ns.db.opened = ns.db.opened or 0 -- presents
+    ns.db.album = ns.db.album or {} -- murlocs you raised before this one
+    ns.db.before = ns.db.before or 0 -- and all the whispers that went into them
+    ns.db.best = ns.db.best or 0 -- ball hits in a row
+    ns.db.caught = ns.db.caught or 0
+    for _, choice in ipairs({ "pet", "share", "stickers", "outfits", "minimap" }) do
         if ns.db[choice] == nil then ns.db[choice] = true end
     end
     MrglgramCharDB.chats = MrglgramCharDB.chats or {}
@@ -647,6 +674,8 @@ local commands = {
     test = function() ns.Demo() end,
     settings = function() ns.OpenSettings() end,
     shop = function() ns.OpenPage("shop") end,
+    play = function() ns.OpenPage("play") end,
+    album = function() ns.OpenPage("album") end,
     reset = function() ns.ResetPosition() end,
 }
 
@@ -659,6 +688,8 @@ SlashCmdList.MRGLGRAM = function(input)
     print("  /mrgl - open or close the window")
     print("  /mrgl test - get a test whisper")
     print("  /mrgl settings - change your theme, murloc and sounds")
-    print("  /mrgl shop - buy hats and pool decorations")
+    print("  /mrgl shop - buy outfits, decorations and backgrounds")
+    print("  /mrgl play - play with your murloc")
+    print("  /mrgl album - see the murlocs you've raised")
     print("  /mrgl reset - put the window back where it started")
 end

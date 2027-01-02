@@ -14,7 +14,10 @@ local allowed = { none = true }
 for _, id in ipairs(ns.REACTIONS) do allowed[id] = true end
 
 local IsSecret = ns.IsSecret
-local Picture = function(id) return ns.ShopPicture("react" .. id) end
+-- The plain set is for the Forever theme, and for anyone who has hidden their murloc.
+local function Picture(id)
+    return ns.ShopPicture((id ~= "add" and ns.IsPlain() and "plain" or "react") .. id)
+end
 
 ---------------------------------------------------------------------------
 -- Finding the same message on both sides
@@ -164,7 +167,7 @@ local function Build()
     picker:SetWidth(#ns.REACTIONS * (SIZE + GAP) + 12)
     picker:SetClampedToScreen(true)
     picker:EnableMouse(true)
-    ns.Box(picker, "paper", "line")
+    ns.Box(picker, "list", "line")
     picker.hint = ns.Text(picker, 11, "faint")
     picker.hint:SetPoint("TOPLEFT", 10, -SIZE - 14)
     picker.hint:SetWidth(#ns.REACTIONS * (SIZE + GAP) - 8)
@@ -174,9 +177,8 @@ local function Build()
         face.react = id
         face:SetSize(SIZE, SIZE)
         face:SetPoint("TOPLEFT", 8 + (i - 1) * (SIZE + GAP), -7)
-        ns.Box(face, "paper")
+        ns.Box(face, "list")
         face.picture = face:CreateTexture(nil, "ARTWORK")
-        face.picture:SetTexture(Picture(id))
         face.picture:SetPoint("TOPLEFT", 3, -3)
         face.picture:SetPoint("BOTTOMRIGHT", -3, 3)
         face:SetScript("OnEnter", function(self) ns.Paint(self.fill, "pop") end)
@@ -206,7 +208,8 @@ local function Choose(anchor, key, message)
     picker.hint:SetShown(hint ~= "")
     picker:SetHeight(SIZE + 14 + (hint ~= "" and picker.hint:GetStringHeight() + 10 or 0))
     for _, face in ipairs(picker.faces) do
-        face.color = message.react == face.react and "soft" or "paper"
+        face.picture:SetTexture(Picture(face.react))
+        face.color = message.react == face.react and "soft" or "list"
         ns.Paint(face.fill, face.color)
         face:SetEnabled(not locked)
         face:SetAlpha(locked and 0.4 or 1)
@@ -262,7 +265,7 @@ function ns.DrawReaction(bubble, key, message)
     spot:SetAlpha(spot.rest)
     spot.back:SetShown(id and true or false)
     spot.picture:SetTexture(Picture(id or "add"))
-    ns.Paint(spot.picture, id and { 1, 1, 1 } or "faint")
+    ns.Paint(spot.picture, id and { 1, 1, 1 } or "quiet")
     spot:ClearAllPoints()
     if id then
         spot:SetSize(28, 28)

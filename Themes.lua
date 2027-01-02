@@ -88,7 +88,63 @@ ns.THEMES = {
             white = { 1.00, 1.00, 1.00 },
         },
     },
+    {
+        -- Made to sit beside the game's own windows: dark stone, gold edges and parchment.
+        -- It names every colour itself, because its buttons are dark but its pages are pale.
+        name = "Forever",
+        forever = true,
+        colors = {
+            ink = { 0.95, 0.85, 0.55 },       -- gold writing on stone
+            faint = { 0.73, 0.66, 0.53 },
+            bar = { 0.23, 0.20, 0.18 },
+            pool = { 0.17, 0.16, 0.15 },
+            white = { 0.11, 0.10, 0.09 },
+            list = { 0.15, 0.13, 0.12 },
+            row = { 0.29, 0.23, 0.13 },
+            button = { 0.36, 0.11, 0.09 },
+            soft = { 0.42, 0.13, 0.11 },
+            pop = { 0.55, 0.18, 0.14 },
+            paper = { 0.90, 0.84, 0.68 },     -- parchment
+            words = { 0.21, 0.16, 0.10 },     -- brown writing on parchment
+            quiet = { 0.40, 0.33, 0.22 },
+            theirs = { 0.95, 0.91, 0.78 },
+            mine = { 0.82, 0.73, 0.54 },
+            note = { 0.87, 0.77, 0.55 },
+            line = { 0.61, 0.48, 0.20 },
+            accent = { 0.79, 0.63, 0.29 },
+            badge = { 0.85, 0.68, 0.32 },
+            badgeText = { 0.11, 0.10, 0.09 },
+            spot = { 0.80, 0.72, 0.53 },
+        },
+        night = { -- what changes in dark mode
+            paper = { 0.13, 0.11, 0.10 },
+            words = { 0.92, 0.87, 0.76 },
+            quiet = { 0.68, 0.61, 0.49 },
+            theirs = { 0.20, 0.18, 0.16 },
+            mine = { 0.29, 0.23, 0.14 },
+            note = { 0.25, 0.20, 0.13 },
+            pool = { 0.10, 0.09, 0.08 },
+            bar = { 0.17, 0.15, 0.14 },
+            white = { 0.07, 0.06, 0.06 },
+            list = { 0.10, 0.09, 0.08 },
+        },
+        dots = { { 0.79, 0.63, 0.29 }, { 0.90, 0.84, 0.68 }, { 0.62, 0.47, 0.27 }, { 0.48, 0.44, 0.41 }, { 0.42, 0.13, 0.11 } },
+    },
 }
+
+function ns.IsForever()
+    return ns.THEMES[ns.db.theme].forever == true
+end
+
+-- True when the murloc pictures on buttons and reactions are swapped for plain ones.
+function ns.IsPlain()
+    return ns.IsForever() or not ns.db.pet
+end
+
+-- True when the list and buttons are dark, so they need pale writing.
+function ns.IsDark()
+    return ns.db.dark or ns.IsForever()
+end
 
 ---------------------------------------------------------------------------
 -- Dark mode
@@ -108,10 +164,18 @@ local function Deepen(color, power, brightness)
     return deep
 end
 
+local function PlainColors(theme, dark)
+    local colors = {}
+    for name, color in pairs(theme.colors) do colors[name] = color end
+    if dark then
+        for name, color in pairs(theme.night) do colors[name] = color end
+    end
+    return colors
+end
+
 -- Every colour the window uses for a theme. The dark ones are worked out from the
 -- theme above, so a new theme gets its dark mode without any extra work.
-function ns.ThemeColors(number, dark)
-    local theme = ns.THEMES[number].colors
+local function CuteColors(theme, dark)
     local colors = {}
     for name, color in pairs(theme) do colors[name] = color end
     colors.line = theme.ink       -- outlines
@@ -133,5 +197,21 @@ function ns.ThemeColors(number, dark)
     colors.faint = Mix(colors.ink, night, 0.22)
     colors.spot = Mix(night, theme.soft, 0.6)
     colors.line = Mix(night, theme.bar, 0.75)
+    return colors
+end
+
+-- These colours have their own names so the Forever theme can change them.
+-- In the other themes they are the same as the ones on the right.
+local SAME = {
+    words = "ink", quiet = "faint", -- writing on the page itself, not on a button or in the list
+    theirs = "white", note = "pop", -- message boxes
+    button = "white", row = "white", list = "paper",
+}
+
+function ns.ThemeColors(number, dark)
+    local theme = ns.THEMES[number]
+    if theme.forever then return PlainColors(theme, dark) end
+    local colors = CuteColors(theme.colors, dark)
+    for name, other in pairs(SAME) do colors[name] = colors[other] end
     return colors
 end
